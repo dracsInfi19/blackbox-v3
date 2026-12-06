@@ -1,8 +1,8 @@
-# BLACKBOX v3 — Zero-Knowledge Collaborative Workspace
+# BLACKBOX v3 - Zero-Knowledge Collaborative Workspace
 
-BLACKBOX is a browser-native, end-to-end encrypted workspace for two or more participants. A session is sealed with a shared key; all keys are derived and used client-side. No application server is required.
+BLACKBOX is a browser-native, end-to-end encrypted workspace for two or more participants. A room is sealed with a shared key; keys are derived and used client-side. No account and no backend deployment are required: devices find each other through public MQTT relays that only see ciphertext.
 
-**Stack:** static web app (`index.html`, `app.js`, `entry.js`), Web Crypto API, WebRTC, Tailwind (CDN), Lucide icons, marked (Markdown).
+**Stack:** static web app (`index.html`, `app.js`, `entry.js`), Web Crypto API, WebRTC, MQTT over WebSocket (mqtt.js), Tailwind (CDN), Lucide icons, marked + DOMPurify.
 
 **Developer:** [dracsInfi19](https://github.com/dracsInfi19)
 
@@ -10,33 +10,35 @@ BLACKBOX is a browser-native, end-to-end encrypted workspace for two or more par
 
 1. **Create:** enter an optional name and select **Create private room**. Room ID and a 144-bit random key are generated automatically.
 2. **Invite:** select **Invite** in the top bar to copy an invite link (`https://<host>/#r=<room>&k=<key>`).
-3. **Join:** the invitee opens the link and selects **Join room**. A link can also be pasted into the **Paste invite link** field on the entry screen.
-4. **Advanced:** the manual Room ID / passphrase form remains available under *Advanced* for custom keys.
+3. **Join:** the invitee opens the link and selects **Join room** (or pastes the link into the entry screen).
+4. **Verify:** the top bar shows `AES-GCM | XXXX-XXXX`; all members must show the same value. The members button (top right) lists everyone in the room.
+5. **Advanced:** manual Room ID / passphrase entry remains available for custom keys.
 
-The invite link carries the encryption key in the URL fragment. Fragments are not sent to the server, and the fragment is removed from the address bar after entry. Treat the link as a secret.
+The invite link carries the key in the URL fragment (not sent to the server); the fragment is removed from the address bar after entry. Treat the link as a secret.
 
 ## Features
 
 | Module | Description |
 |---|---|
-| Vault entry | Passphrase-derived `AES-256-GCM` key (`PBKDF2-SHA256`, 120,000 iterations, room-scoped salt). Key fingerprint (`FP: XXXX-XXXX`) displayed for out-of-band verification. |
-| Voice / video | WebRTC peer-to-peer audio and video (`DTLS-SRTP`). SDP and ICE signaling is encrypted with the room key. Microphone level meter, speaking indicator, floating call bar. |
-| Code Studio | Synchronized editor with line numbers. JavaScript and HTML execution in-browser; Python and JSON editing. |
-| Write & Read | Split-pane Markdown editor with live preview, word count and `.md` export. |
-| Live Screen | Local screen / window / tab capture via `getDisplayMedia` with fullscreen stage. Peers receive an encrypted start/stop status signal (see Known Limitations). |
-| Encrypted feed | Text, image (lightbox) and video attachments (4 MB limit per attachment). |
-| Sim Peer | Local simulated participant for UI demonstration without a second client. |
+| Cross-device sync | Encrypted packets over public MQTT relays (3 in parallel, deduplicated) plus `BroadcastChannel` for tabs in one browser. Status pill shows relay connectivity. |
+| Members / presence | Join and leave notices, member list with current tab and mic/camera/screen state, 35 s inactivity timeout, explicit leave packet. |
+| Code Studio | Synchronized editor, late-joiner state sync, last-writer-wins by Lamport revision. JavaScript runs in a sandboxed iframe; HTML preview is sandboxed; JSON validation; Python is co-edited only. |
+| Write & Read | Synchronized Markdown editor, sanitized live preview, `.md` export. |
+| Voice / video | WebRTC mesh, `DTLS-SRTP`, encrypted signaling, perfect negotiation, STUN + public TURN fallback, speaking indicators. |
+| Live Screen | Screen / window / tab capture sent to peers as WebRTC tracks; viewers see it on the Live Screen stage. Desktop browsers only. |
+| Encrypted feed | Text, images (downscaled to 1280 px JPEG) and video clips up to 700 KB. Unread badge; Enter sends. |
+| Sim Peer | Local UI demonstration only; not a real connection. |
 
 ## Repository Layout
 
 | Path | Purpose |
 |---|---|
-| `index.html` | Markup, styles, Tailwind configuration, CDN script includes |
-| `app.js` | Crypto, transport, WebRTC and UI logic |
+| `index.html` | Markup, styles, Tailwind configuration, pinned CDN includes |
+| `app.js` | Crypto, transport, presence, WebRTC, editors, chat, UI logic |
 | `entry.js` | Simplified entry flow: room creation, invite-link parsing and copy |
-| `ARCHITECTURE.md` | Cryptography, transport and WebRTC design |
-| `SECURITY.md` | Security review of the v2.0 baseline and remediation backlog |
-| `DEPLOYMENT.md` | Vercel deployment and Firebase configuration |
+| `ARCHITECTURE.md` | Cryptography, transport, WebRTC design |
+| `SECURITY.md` | Security review, findings and status |
+| `DEPLOYMENT.md` | Vercel deployment and troubleshooting |
 | `CHANGELOG.md` | Version history |
 | `vercel.json` | Static hosting configuration and response headers |
 
@@ -50,18 +52,14 @@ python3 -m http.server 8080
 
 Production: see [DEPLOYMENT.md](DEPLOYMENT.md).
 
-## Synchronization Modes
-
-- **Same browser:** tabs synchronize through `BroadcastChannel` with a `localStorage` fallback. No configuration.
-- **Cross-device:** set `FIREBASE_CONFIG.databaseURL` in `app.js` to a Firebase Realtime Database URL. Only IV and ciphertext payloads plus routing metadata are transmitted. See [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](SECURITY.md) for the metadata exposed.
-
 ## Known Limitations
 
-- **Screen sharing is not transmitted to peers.** The captured stream is displayed locally; only an encrypted active/inactive status packet is sent. Peer-side video requires adding the screen track to each `RTCPeerConnection` with renegotiation.
-- Without Firebase, synchronization is limited to tabs of one browser profile; invite links do not connect different devices until Firebase is configured.
-- Voice/video uses STUN only (no TURN); some networks cannot establish a connection.
-- Full-mesh WebRTC; practical limit is approximately 4 participants.
+- Relays are free public MQTT brokers operated by third parties (EMQX, HiveMQ, Eclipse Mosquitto). They see only ciphertext, a hashed room topic, packet sizes and timing. Availability is not guaranteed; for production use, run a private broker and change `RELAY_URLS` in `app.js`.
+- Attachments travel through the relays: video clips are limited to 700 KB and images are downscaled.
+- Voice/video uses a full mesh (practical limit about 4 participants). TURN is a shared public service (`openrelay.metered.ca`) and may be rate-limited or unavailable; add your own TURN credentials in `RTC_CONFIG` for reliable calls across strict NATs.
+- Concurrent edits to the same document resolve as last-writer-wins on the whole text (no character-level merge).
+- Mobile browsers generally do not support screen capture and may suspend background tabs.
 
 ## Status
 
-v3.1 = v2.0 application code with a simplified entry flow, developer credit, updated documentation, deployment configuration and a documented security review. Remediation items are tracked in [SECURITY.md](SECURITY.md).
+v3.2: cross-device relay transport, presence and members, WebRTC perfect negotiation, screen share to peers, sandboxed code runner, sanitized Markdown. See [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md).
