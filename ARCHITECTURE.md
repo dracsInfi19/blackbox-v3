@@ -39,12 +39,21 @@ Packets with `senderId` equal to the local user, or with a `targetId` different 
 - **Live Screen:** `getDisplayMedia` stream presented on the local stage; fullscreen via the Fullscreen API. The stream is not attached to peer connections; peers receive only an encrypted `screen_signal` (active flag and presenter alias).
 - **Feed:** attachments read with `FileReader.readAsDataURL`, limited to 4 MB, embedded in the encrypted message object.
 
-## 5. File Structure
+## 5. Entry Flow (`entry.js`)
 
-- `index.html`: DOM structure, Tailwind configuration, CSS, CDN includes; loads `app.js` at the end of `<body>`.
+- Loaded after `app.js`. Generates a room ID (`<word>-<6 hex>`) and a key (`BBX-` + 36 uppercase hex characters, 144 bits) with `crypto.getRandomValues`.
+- Populates the hidden manual form fields (`#input-alias`, `#input-room`, `#input-key`) and calls `form.requestSubmit()`, so `app.js` remains the single entry path (key derivation, transport start).
+- Invite format: `<origin><path>#r=<room>&k=<key>` (URL-encoded). Pasted codes of the form `<room>::<key>` are also accepted.
+- Replaces the top-bar invite button (clone without the original listener) to copy the invite link built from `state.roomId` and `state.passphrase`.
+- Stores the display name in `localStorage` (`bb_display_name`).
+
+## 6. File Structure
+
+- `index.html`: DOM structure, Tailwind configuration, CSS, CDN includes; loads `app.js` then `entry.js` at the end of `<body>`.
 - `app.js`: `FIREBASE_CONFIG`, `RTC_CONFIG`, `state`, `CryptoVault`, `Transport`, `WebRTCAV`, UI handlers.
+- `entry.js`: entry flow (section 5).
 
-## 6. External Dependencies (loaded from CDN)
+## 7. External Dependencies (loaded from CDN)
 
 | Dependency | Source |
 |---|---|

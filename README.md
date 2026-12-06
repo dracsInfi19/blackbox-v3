@@ -1,8 +1,19 @@
 # BLACKBOX v3 — Zero-Knowledge Collaborative Workspace
 
-BLACKBOX is a browser-native, end-to-end encrypted workspace for two or more participants. A session is sealed with a shared passphrase; all keys are derived and used client-side. No application server is required.
+BLACKBOX is a browser-native, end-to-end encrypted workspace for two or more participants. A session is sealed with a shared key; all keys are derived and used client-side. No application server is required.
 
-**Stack:** static web app (`index.html` + `app.js`), Web Crypto API, WebRTC, Tailwind (CDN), Lucide icons, marked (Markdown).
+**Stack:** static web app (`index.html`, `app.js`, `entry.js`), Web Crypto API, WebRTC, Tailwind (CDN), Lucide icons, marked (Markdown).
+
+**Developer:** [dracsInfi19](https://github.com/dracsInfi19)
+
+## Joining a Room
+
+1. **Create:** enter an optional name and select **Create private room**. Room ID and a 144-bit random key are generated automatically.
+2. **Invite:** select **Invite** in the top bar to copy an invite link (`https://<host>/#r=<room>&k=<key>`).
+3. **Join:** the invitee opens the link and selects **Join room**. A link can also be pasted into the **Paste invite link** field on the entry screen.
+4. **Advanced:** the manual Room ID / passphrase form remains available under *Advanced* for custom keys.
+
+The invite link carries the encryption key in the URL fragment. Fragments are not sent to the server, and the fragment is removed from the address bar after entry. Treat the link as a secret.
 
 ## Features
 
@@ -21,7 +32,8 @@ BLACKBOX is a browser-native, end-to-end encrypted workspace for two or more par
 | Path | Purpose |
 |---|---|
 | `index.html` | Markup, styles, Tailwind configuration, CDN script includes |
-| `app.js` | Crypto, transport, WebRTC and UI logic (loaded by `index.html`) |
+| `app.js` | Crypto, transport, WebRTC and UI logic |
+| `entry.js` | Simplified entry flow: room creation, invite-link parsing and copy |
 | `ARCHITECTURE.md` | Cryptography, transport and WebRTC design |
 | `SECURITY.md` | Security review of the v2.0 baseline and remediation backlog |
 | `DEPLOYMENT.md` | Vercel deployment and Firebase configuration |
@@ -46,10 +58,10 @@ Production: see [DEPLOYMENT.md](DEPLOYMENT.md).
 ## Known Limitations
 
 - **Screen sharing is not transmitted to peers.** The captured stream is displayed locally; only an encrypted active/inactive status packet is sent. Peer-side video requires adding the screen track to each `RTCPeerConnection` with renegotiation.
-- Without Firebase, synchronization is limited to tabs of one browser profile.
+- Without Firebase, synchronization is limited to tabs of one browser profile; invite links do not connect different devices until Firebase is configured.
 - Voice/video uses STUN only (no TURN); some networks cannot establish a connection.
 - Full-mesh WebRTC; practical limit is approximately 4 participants.
 
 ## Status
 
-v3 baseline = v2.0 application code (split into `index.html` and `app.js`, no functional change) with updated documentation, deployment configuration and a documented security review. Remediation items are tracked in [SECURITY.md](SECURITY.md).
+v3.1 = v2.0 application code with a simplified entry flow, developer credit, updated documentation, deployment configuration and a documented security review. Remediation items are tracked in [SECURITY.md](SECURITY.md).
