@@ -7,9 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.454.0"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -66,7 +68,7 @@
       background-size: 100% 100%, 100% 100%, 26px 26px;
     }
     .glass-panel {
-      background: rgba(11, 12, 16, 0.78);
+      background: rgba(11, 12, 16, 0.92);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -173,7 +175,7 @@
           <div>
             <div class="flex items-center gap-1.5">
               <h1 class="text-sm font-bold tracking-wider uppercase text-white">BLACKBOX</h1>
-              <span class="text-[10px] font-mono text-zinc-500">v3.0</span>
+              <span class="text-[10px] font-mono text-zinc-500">v3.2</span>
             </div>
             <p class="text-[11px] font-mono text-zinc-400">END-TO-END ENCRYPTED WORKSPACE</p>
           </div>
@@ -265,7 +267,7 @@
           <div class="flex items-center justify-between mb-1.5">
             <label class="block text-xs font-medium text-zinc-300">Secret Encryption Key</label>
             <button type="button" id="btn-gen-key" class="text-[11px] font-mono text-vault-emerald hover:text-emerald-300 transition flex items-center gap-1">
-              <i data-lucide="sparkles" class="w-3 h-3"></i> Generate 256-bit Key
+              <i data-lucide="sparkles" class="w-3 h-3"></i> Generate Random Key
             </button>
           </div>
           <div class="relative">
@@ -277,7 +279,7 @@
             </button>
           </div>
           <div class="mt-2 flex items-center justify-between text-[11px] text-zinc-500 font-mono">
-            <span>PBKDF2-SHA256 (120k iter)</span>
+            <span>PBKDF2-SHA256 (310k iter)</span>
             <span id="preview-fingerprint" class="text-zinc-300">FP: ----</span>
           </div>
         </div>
@@ -311,23 +313,21 @@
   <!-- ==================== 2. MAIN BLACKBOX WORKSPACE ==================== -->
   <div id="workspace-app" class="hidden h-full w-full flex flex-col">
     <!-- TOP COMMAND BAR -->
-    <header class="h-13 py-2 glass-header px-3.5 flex items-center justify-between shrink-0 z-20">
-      <div class="flex items-center gap-2.5">
+    <header class="py-2 glass-header px-3 flex items-center justify-between gap-2 shrink-0 z-20">
+      <div class="flex items-center gap-2 min-w-0">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500/20 to-emerald-500/20 border border-white/15 flex items-center justify-center text-vault-emerald">
             <i data-lucide="box" class="w-4 h-4"></i>
           </div>
-          <span class="font-bold text-sm tracking-wider uppercase hidden sm:inline text-white">BLACKBOX</span>
+          <span class="font-bold text-sm tracking-wider uppercase hidden xl:inline text-white">BLACKBOX</span>
         </div>
-
-        <div class="h-4 w-[1px] bg-white/10"></div>
 
         <button id="btn-copy-invite" title="Copy invite link"
           class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-vault-emerald/10 hover:bg-vault-emerald/20 border border-vault-emerald/30 text-xs font-mono text-zinc-100 transition">
           <i data-lucide="user-plus" class="w-3.5 h-3.5 text-vault-emerald"></i>
           <span class="font-sans font-medium">Invite</span>
-          <span class="text-zinc-500">&middot;</span>
-          <span id="display-room-id">room</span>
+          <span class="text-zinc-500 hidden sm:inline">&middot;</span>
+          <span id="display-room-id" class="hidden sm:inline truncate max-w-[110px]">room</span>
         </button>
 
         <div title="Verify this fingerprint matches your collaborators' screen to confirm identical encryption keys"
@@ -339,32 +339,38 @@
           <span class="text-emerald-300/50">|</span>
           <span id="display-fingerprint">0000-0000</span>
         </div>
+
+        <div id="relay-status" title="Connection to the relay servers used to reach other devices"
+          class="hidden md:flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] font-mono text-zinc-300">
+          <span id="relay-dot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+          <span id="relay-label">Connecting</span>
+        </div>
       </div>
 
       <!-- Center: Segmented Mode Switcher -->
-      <nav class="flex items-center bg-obsidian-950/90 p-1 rounded-xl border border-white/[0.08]">
-        <button data-tab="code" class="tab-btn active flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition bg-white/[0.09] text-white shadow-sm">
+      <nav class="flex items-center bg-obsidian-950/90 p-1 rounded-xl border border-white/[0.08] shrink-0">
+        <button data-tab="code" class="tab-btn active flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-white/[0.09] text-white shadow-sm">
           <i data-lucide="code-2" class="w-3.5 h-3.5 text-indigo-400"></i>
-          <span class="hidden md:inline">Code Studio</span>
+          <span class="hidden lg:inline">Code Studio</span>
         </button>
-        <button data-tab="docs" class="tab-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">
+        <button data-tab="docs" class="tab-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">
           <i data-lucide="book-open" class="w-3.5 h-3.5 text-vault-emerald"></i>
-          <span class="hidden md:inline">Write & Read</span>
+          <span class="hidden lg:inline">Write & Read</span>
         </button>
-        <button data-tab="av" class="tab-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">
+        <button data-tab="av" class="tab-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">
           <i data-lucide="video" class="w-3.5 h-3.5 text-cyan-400"></i>
-          <span>Voice & Video</span>
+          <span class="hidden lg:inline">Voice & Video</span>
           <span id="av-live-badge" class="hidden w-1.5 h-1.5 rounded-full bg-vault-emerald animate-ping"></span>
         </button>
-        <button data-tab="screen" class="tab-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">
+        <button data-tab="screen" class="tab-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-zinc-400 hover:text-zinc-200">
           <i data-lucide="monitor-play" class="w-3.5 h-3.5 text-vault-amber"></i>
-          <span class="hidden md:inline">Live Screen</span>
+          <span class="hidden lg:inline">Live Screen</span>
           <span id="screen-live-badge" class="hidden w-1.5 h-1.5 rounded-full bg-vault-crimson animate-ping"></span>
         </button>
       </nav>
 
-      <!-- Right: Quick Call Controls + Presence + Drawer -->
-      <div class="flex items-center gap-2">
+      <!-- Right: Quick Call Controls + Members + Drawer -->
+      <div class="flex items-center gap-1.5 shrink-0">
         <div class="flex items-center bg-obsidian-950/90 border border-white/[0.08] rounded-xl p-0.5 gap-0.5">
           <button id="btn-quick-mic" title="Toggle Live Voice Chat (Mic)"
             class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition flex items-center gap-1">
@@ -376,17 +382,29 @@
           </button>
         </div>
 
-        <div id="presence-list" class="hidden sm:flex items-center -space-x-1.5"></div>
+        <div class="relative">
+          <button id="btn-members" title="Members in this room"
+            class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs text-zinc-200 transition">
+            <div id="presence-list" class="hidden sm:flex items-center -space-x-1.5"></div>
+            <i data-lucide="users" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span id="members-count" class="font-mono">1</span>
+          </button>
+          <div id="members-panel" class="hidden absolute right-0 top-full mt-2 w-64 glass-panel rounded-xl p-2 z-50">
+            <div class="px-2 py-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-500">In this room</div>
+            <div id="members-list" class="space-y-0.5"></div>
+          </div>
+        </div>
 
-        <button id="btn-sim-peer" title="Simulate a second collaborator joining with voice, video & encrypted media"
-          class="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-mono text-zinc-300 transition">
+        <button id="btn-sim-peer" title="Add a simulated participant (local UI demo only, not a real connection)"
+          class="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-mono text-zinc-300 transition">
           <i data-lucide="bot" class="w-3.5 h-3.5 text-indigo-400"></i>
           <span>Sim Peer</span>
         </button>
 
         <button id="btn-toggle-drawer" title="Toggle Encrypted Feed & Media"
-          class="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-zinc-300 transition">
+          class="relative p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-zinc-300 transition">
           <i data-lucide="message-square" class="w-4 h-4"></i>
+          <span id="chat-unread" class="hidden absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-vault-crimson text-[10px] font-mono text-white flex items-center justify-center">0</span>
         </button>
 
         <button id="btn-lock-vault" title="Seal & Exit Blackbox"
@@ -407,12 +425,12 @@
                 <span id="code-filename">main.js</span>
               </div>
               <select id="code-lang" class="bg-obsidian-800 border border-white/10 rounded-lg px-2.5 py-0.5 text-xs font-mono text-zinc-300 outline-none">
-                <option value="javascript">JavaScript (Node/Browser)</option>
-                <option value="html">HTML5 / CSS / JS Live</option>
-                <option value="python">Python (Syntax)</option>
-                <option value="json">JSON Payload</option>
+                <option value="javascript">JavaScript</option>
+                <option value="html">HTML5 / CSS / JS</option>
+                <option value="python">Python (edit only)</option>
+                <option value="json">JSON</option>
               </select>
-              <span id="code-sync-status" class="text-[11px] font-mono text-zinc-500 flex items-center gap-1">
+              <span id="code-sync-status" class="hidden sm:flex text-[11px] font-mono text-zinc-500 items-center gap-1">
                 <i data-lucide="check-circle-2" class="w-3 h-3 text-vault-emerald"></i> Encrypted Sync
               </span>
             </div>
@@ -427,7 +445,7 @@
           </div>
 
           <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
-            <div class="flex-1 code-container relative">
+            <div class="flex-1 code-container relative min-h-0">
               <div id="code-lines" class="line-numbers">1</div>
               <textarea id="code-editor" spellcheck="false" class="code-textarea selectable" placeholder="// Write encrypted collaborative code inside Blackbox..."></textarea>
             </div>
@@ -442,7 +460,8 @@
               <div id="code-console" class="flex-1 p-3 font-mono text-xs text-zinc-300 overflow-y-auto space-y-1.5 selectable">
                 <div class="text-zinc-500 italic">Click "Run Sandbox" to execute JavaScript or render HTML preview...</div>
               </div>
-              <iframe id="html-sandbox" class="hidden flex-1 w-full bg-white border-0"></iframe>
+              <iframe id="html-sandbox" sandbox="allow-scripts allow-modals allow-forms" class="hidden flex-1 w-full bg-white border-0"></iframe>
+              <iframe id="js-sandbox" sandbox="allow-scripts" class="hidden" title="JavaScript runner"></iframe>
             </div>
           </div>
         </section>
@@ -510,7 +529,7 @@
               <!-- Local User Tile -->
               <div id="local-av-tile" class="relative rounded-2xl glass-panel overflow-hidden flex flex-col items-center justify-center min-h-[230px]">
                 <video id="local-video" autoplay muted playsinline class="hidden w-full h-full object-cover mirror-video"></video>
-                
+
                 <div id="local-av-avatar" class="flex flex-col items-center gap-3 p-6 text-center">
                   <div id="local-avatar-circle" class="w-20 h-20 rounded-full bg-gradient-to-br from-indigo-500/30 to-cyan-500/30 border-2 border-indigo-400/70 flex items-center justify-center text-2xl font-bold text-white transition-all">
                     ME
@@ -544,7 +563,7 @@
                 </div>
                 <h3 class="text-sm font-semibold text-zinc-200">Waiting for Blackbox Peers</h3>
                 <p class="text-xs text-zinc-500 max-w-xs mt-1 leading-relaxed">
-                  Collaborators who unlock this room with the matching encryption key and enable Voice or Video appear here automatically.
+                  Collaborators who join this room and enable Voice or Video appear here automatically. Click Join Voice Call to start.
                 </p>
               </div>
             </div>
@@ -554,11 +573,11 @@
         <!-- VIEW 4: LIVE SCREEN STAGE -->
         <section id="view-screen" class="workspace-view hidden flex-1 flex flex-col h-full blackbox-bg">
           <div class="h-10 bg-obsidian-900/80 border-b border-white/[0.06] px-4 flex items-center justify-between shrink-0">
-            <div class="flex items-center gap-2.5">
-              <span id="screen-status-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-white/[0.05] text-zinc-400 border border-white/10">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span id="screen-status-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-white/[0.05] text-zinc-400 border border-white/10 shrink-0">
                 STANDBY
               </span>
-              <span id="screen-presenter-label" class="text-xs text-zinc-400">No active screen broadcast</span>
+              <span id="screen-presenter-label" class="text-xs text-zinc-400 truncate">No active screen broadcast</span>
             </div>
             <div class="flex items-center gap-2">
               <button id="btn-share-screen" class="px-3 py-1 rounded-lg glow-btn text-white text-xs font-medium flex items-center gap-1.5 transition">
@@ -584,19 +603,18 @@
               <div class="my-auto grid grid-cols-3 gap-4 py-4">
                 <div class="col-span-2 bg-obsidian-950/90 border border-white/10 rounded-xl p-4 font-mono text-xs space-y-2">
                   <div class="text-vault-emerald">$ blackbox-node --watch --encrypt=aes-256-gcm</div>
-                  <div class="text-zinc-400">[stream] Capturing viewport frames @ 60fps...</div>
+                  <div class="text-zinc-400">[stream] Simulated viewport frames</div>
                   <div class="text-zinc-400">[crypto] Rotating ephemeral frame nonce...</div>
                   <div id="sim-telemetry-line" class="text-indigo-400">[peers] Syncing state across active Blackbox members</div>
                 </div>
                 <div class="bg-obsidian-950/90 border border-white/10 rounded-xl p-4 flex flex-col justify-center items-center text-center">
                   <i data-lucide="activity" class="w-8 h-8 text-vault-emerald mb-2"></i>
-                  <span class="text-xs font-mono text-zinc-300">Low-Latency Link</span>
-                  <span class="text-[11px] font-mono text-vault-emerald mt-1">18ms RTT</span>
+                  <span class="text-xs font-mono text-zinc-300">Demo Mode</span>
+                  <span class="text-[11px] font-mono text-vault-emerald mt-1">Local only</span>
                 </div>
               </div>
               <div class="text-[11px] font-mono text-zinc-500 flex justify-between">
                 <span>Click "Share Live Screen" above to broadcast your real monitor/window/tab.</span>
-                <span>1920x1080 @ 60FPS</span>
               </div>
             </div>
             <div id="screen-placeholder" class="text-center max-w-md space-y-3.5 glass-panel p-8 rounded-2xl">
@@ -605,7 +623,7 @@
               </div>
               <h3 class="text-sm font-semibold text-white">Real-Time Collaborative Screen Stage</h3>
               <p class="text-xs text-zinc-400 leading-relaxed">
-                Broadcast your screen, browser tab, or window to everyone inside this Blackbox session while talking over Voice & Video chat.
+                Broadcast your screen, browser tab, or window to everyone inside this Blackbox session while talking over Voice & Video chat. Screen sharing from phones is not supported by most mobile browsers.
               </p>
               <button id="btn-placeholder-share" class="px-4 py-2 rounded-xl glow-btn text-white text-xs font-medium transition inline-flex items-center gap-1.5">
                 <i data-lucide="screen-share" class="w-3.5 h-3.5"></i> Start Screen Share
@@ -638,20 +656,20 @@
         </div>
 
         <!-- TOAST NOTIFICATION -->
-        <div id="toast" class="hidden fixed top-15 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full glass-panel border-vault-emerald/40 text-xs text-white flex items-center gap-2">
-          <i data-lucide="shield-check" class="w-4 h-4 text-vault-emerald"></i>
+        <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full glass-panel border-vault-emerald/40 text-xs text-white flex items-center gap-2 max-w-[90vw]">
+          <i data-lucide="shield-check" class="w-4 h-4 text-vault-emerald shrink-0"></i>
           <span id="toast-msg">Copied to clipboard</span>
         </div>
       </main>
 
       <!-- RIGHT DRAWER: ENCRYPTED CHAT, IMAGE & VIDEO FEED -->
-      <aside id="comms-drawer" class="w-full sm:w-80 lg:w-96 bg-obsidian-900/95 border-l border-white/[0.07] flex flex-col shrink-0 z-10">
+      <aside id="comms-drawer" class="fixed lg:static top-[3.25rem] lg:top-auto bottom-0 right-0 w-full sm:w-80 lg:w-96 bg-obsidian-900/95 border-l border-white/[0.07] flex flex-col shrink-0 z-30 lg:z-10">
         <div class="h-10 px-3.5 border-b border-white/[0.06] flex items-center justify-between shrink-0">
           <div class="flex items-center gap-2">
             <i data-lucide="lock" class="w-3.5 h-3.5 text-vault-emerald"></i>
             <span class="text-xs font-semibold tracking-tight text-zinc-100">Encrypted Feed & Media</span>
           </div>
-          <span class="text-[10px] font-mono text-zinc-500">IMAGES & VIDEO</span>
+          <span class="text-[10px] font-mono text-zinc-500">IMAGES & SHORT VIDEO</span>
         </div>
 
         <div id="feed-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 selectable"></div>
@@ -669,11 +687,11 @@
         <form id="chat-form" class="p-3 border-t border-white/[0.06] bg-obsidian-950/70 shrink-0">
           <div class="flex items-end gap-1.5">
             <input id="media-file-input" type="file" accept="image/*,video/*" class="hidden" />
-            <button type="button" id="btn-attach-media" title="Attach Image or Video (Encrypted)"
+            <button type="button" id="btn-attach-media" title="Attach Image or Short Video (Encrypted)"
               class="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-zinc-300 transition shrink-0">
               <i data-lucide="image-plus" class="w-4 h-4 text-indigo-400"></i>
             </button>
-            <textarea id="chat-input" rows="1" placeholder="Send encrypted message..."
+            <textarea id="chat-input" rows="1" placeholder="Send encrypted message... (Enter to send)"
               class="flex-1 bg-obsidian-900 border border-white/10 focus:border-vault-indigo rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none resize-none max-h-28 selectable"></textarea>
             <button type="submit" title="Encrypt & Send"
               class="p-2.5 rounded-xl glow-btn text-white transition shrink-0">
