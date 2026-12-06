@@ -86,6 +86,7 @@
       filter: brightness(1.08);
       box-shadow: 0 12px 30px -5px rgba(99, 102, 241, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.3);
     }
+    .glow-btn:disabled { opacity: 0.6; cursor: wait; }
 
     /* Code Editor */
     .code-container {
@@ -160,7 +161,7 @@
 </head>
 <body class="h-screen w-screen flex flex-col bg-obsidian-950">
 
-  <!-- ==================== 1. BLACKBOX ENCRYPTED GATEWAY ==================== -->
+  <!-- ==================== 1. BLACKBOX ENTRY GATEWAY ==================== -->
   <div id="auth-gateway" class="fixed inset-0 z-50 blackbox-bg flex items-center justify-center p-4 overflow-y-auto">
     <div class="w-full max-w-md glass-panel rounded-2xl overflow-hidden">
       <!-- Top Brand Header -->
@@ -172,9 +173,9 @@
           <div>
             <div class="flex items-center gap-1.5">
               <h1 class="text-sm font-bold tracking-wider uppercase text-white">BLACKBOX</h1>
-              <span class="text-[10px] font-mono text-zinc-500">v2.0</span>
+              <span class="text-[10px] font-mono text-zinc-500">v3.0</span>
             </div>
-            <p class="text-[11px] font-mono text-zinc-400">AES-256-GCM + WEBRTC AV VAULT</p>
+            <p class="text-[11px] font-mono text-zinc-400">END-TO-END ENCRYPTED WORKSPACE</p>
           </div>
         </div>
         <span class="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider rounded-full bg-vault-emerald/10 text-vault-emerald border border-vault-emerald/30">
@@ -182,8 +183,61 @@
         </span>
       </div>
 
-      <!-- Access Form -->
-      <form id="join-form" class="p-6 space-y-4">
+      <!-- Quick Entry -->
+      <div id="simple-entry" class="p-6 space-y-4">
+        <div id="invite-banner" class="hidden rounded-xl bg-vault-emerald/10 border border-vault-emerald/30 p-3 text-xs text-emerald-200 leading-relaxed">
+          You have been invited to the private room <span id="invite-room-name" class="font-mono font-semibold text-white"></span>.
+        </div>
+
+        <div>
+          <label for="quick-name" class="block text-xs font-medium text-zinc-300 mb-1.5">Your name</label>
+          <div class="relative">
+            <i data-lucide="user" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="quick-name" type="text" maxlength="24" autocomplete="nickname" placeholder="Optional, e.g., Alex"
+              class="w-full bg-obsidian-950/90 border border-white/10 focus:border-vault-indigo rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none transition" />
+          </div>
+        </div>
+
+        <button type="button" id="btn-quick-create"
+          class="w-full glow-btn text-white font-semibold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>Create private room</span>
+        </button>
+
+        <button type="button" id="btn-quick-accept"
+          class="hidden w-full glow-btn text-white font-semibold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span>Join room</span>
+        </button>
+
+        <div id="join-block" class="space-y-2">
+          <div class="flex items-center gap-3 text-[11px] text-zinc-500 font-mono">
+            <span class="h-px flex-1 bg-white/10"></span>
+            <span>or join with an invite</span>
+            <span class="h-px flex-1 bg-white/10"></span>
+          </div>
+          <div class="flex gap-2">
+            <input id="quick-invite" type="text" autocomplete="off" placeholder="Paste invite link"
+              class="flex-1 min-w-0 bg-obsidian-950/90 border border-white/10 focus:border-vault-emerald rounded-xl px-3.5 py-2.5 text-xs font-mono text-white placeholder-zinc-600 outline-none transition" />
+            <button type="button" id="btn-quick-join"
+              class="px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-white transition">
+              Join
+            </button>
+          </div>
+          <p id="quick-error" class="hidden text-[11px] text-vault-crimson"></p>
+        </div>
+
+        <p class="text-[11px] leading-relaxed text-zinc-500">
+          Rooms are end-to-end encrypted in your browser. After creating a room, use the Invite button to copy a link. The link contains the encryption key, so share it only with people you trust.
+        </p>
+
+        <button type="button" id="btn-toggle-advanced" class="text-[11px] font-mono text-zinc-500 hover:text-zinc-300 transition">
+          Advanced: set room ID and key manually
+        </button>
+      </div>
+
+      <!-- Advanced (manual) Access Form -->
+      <form id="join-form" class="hidden p-6 pt-0 space-y-4">
         <div>
           <label class="block text-xs font-medium text-zinc-300 mb-1.5">Operator Alias</label>
           <div class="relative">
@@ -241,6 +295,16 @@
           <span>Unlock Blackbox Session</span>
         </button>
       </form>
+
+      <!-- Developer credit -->
+      <div class="px-6 py-3 border-t border-white/[0.07] bg-white/[0.02] flex items-center justify-between text-[11px] font-mono text-zinc-500">
+        <span>Developed by</span>
+        <a href="https://github.com/dracsInfi19" target="_blank" rel="noopener noreferrer" title="Open developer GitHub profile"
+          class="flex items-center gap-1.5 text-zinc-300 hover:text-white transition">
+          <svg viewBox="0 0 16 16" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>dracsInfi19</span>
+        </a>
+      </div>
     </div>
   </div>
 
@@ -258,11 +322,12 @@
 
         <div class="h-4 w-[1px] bg-white/10"></div>
 
-        <button id="btn-copy-invite" title="Copy Room ID & Secret Encryption Key"
-          class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-mono text-zinc-200 transition">
-          <span class="text-zinc-500">#</span>
+        <button id="btn-copy-invite" title="Copy invite link"
+          class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-vault-emerald/10 hover:bg-vault-emerald/20 border border-vault-emerald/30 text-xs font-mono text-zinc-100 transition">
+          <i data-lucide="user-plus" class="w-3.5 h-3.5 text-vault-emerald"></i>
+          <span class="font-sans font-medium">Invite</span>
+          <span class="text-zinc-500">&middot;</span>
           <span id="display-room-id">room</span>
-          <i data-lucide="copy" class="w-3 h-3 text-zinc-400 ml-1"></i>
         </button>
 
         <div title="Verify this fingerprint matches your collaborators' screen to confirm identical encryption keys"
@@ -616,6 +681,15 @@
             </button>
           </div>
         </form>
+
+        <div class="px-3.5 py-2 border-t border-white/[0.06] bg-obsidian-950/70 flex items-center justify-between text-[10px] font-mono text-zinc-500 shrink-0">
+          <span>Developed by</span>
+          <a href="https://github.com/dracsInfi19" target="_blank" rel="noopener noreferrer" title="Open developer GitHub profile"
+            class="flex items-center gap-1 text-zinc-300 hover:text-white transition">
+            <svg viewBox="0 0 16 16" class="w-3 h-3 fill-current" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+            <span>dracsInfi19</span>
+          </a>
+        </div>
       </aside>
     </div>
   </div>
@@ -625,7 +699,8 @@
     <img id="lightbox-img" src="" alt="Enlarged media" class="max-h-full max-w-full rounded-xl shadow-2xl border border-white/15" onclick="event.stopPropagation()" />
   </div>
 
-  <!-- ==================== 4. BLACKBOX CRYPTO, TRANSPORT & WEBRTC ENGINE (app.js) ==================== -->
+  <!-- ==================== 4. SCRIPTS ==================== -->
   <script src="app.js"></script>
+  <script src="entry.js"></script>
 </body>
 </html>
