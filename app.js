@@ -411,6 +411,7 @@ const Transport = {
           lastSeen: Date.now()
         };
         if (isNew) onPeerJoined(senderId);
+        if (state.conns[senderId]) WebRTCAV.renderRemote(state.conns[senderId]);
         renderPresence();
         break;
       }
@@ -658,7 +659,6 @@ const WebRTCAV = {
   },
 
   async handleSignal(peerId, signal) {
-    if (!state.peers[peerId]) return;
     if (signal.kind === "hangup") {
       this.removeConn(peerId);
       return;
@@ -727,6 +727,9 @@ const WebRTCAV = {
     if (avStreams.length && !state.deafened) {
       const stream = avStreams[avStreams.length - 1];
       const tile = this.ensureTile(peerId);
+      const alias = (state.peers[peerId] && state.peers[peerId].alias) || "Collaborator";
+      tile.querySelectorAll(".remote-name").forEach((el) => { el.textContent = alias; });
+      tile.querySelector(".remote-initials").textContent = initialsOf(alias);
       const video = tile.querySelector("video");
       const audio = tile.querySelector("audio");
       video.muted = true;
@@ -763,16 +766,16 @@ const WebRTCAV = {
       <video class="hidden w-full h-full object-cover" autoplay playsinline muted></video>
       <audio autoplay></audio>
       <div class="remote-avatar flex flex-col items-center gap-3 p-6 text-center">
-        <div class="w-20 h-20 rounded-full bg-vault-emerald/20 border-2 border-vault-emerald flex items-center justify-center text-2xl font-bold text-white">${escapeHtml(initialsOf(alias))}</div>
+        <div class="remote-initials w-20 h-20 rounded-full bg-vault-emerald/20 border-2 border-vault-emerald flex items-center justify-center text-2xl font-bold text-white">${escapeHtml(initialsOf(alias))}</div>
         <div>
-          <div class="text-sm font-semibold text-white">${escapeHtml(alias)}</div>
+          <div class="remote-name text-sm font-semibold text-white">${escapeHtml(alias)}</div>
           <div class="remote-state text-[11px] font-mono text-vault-emerald mt-0.5">Connecting audio...</div>
         </div>
       </div>
       <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none">
         <span class="px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-md text-[11px] font-mono text-white flex items-center gap-1.5 border border-white/10">
           <span class="w-2 h-2 rounded-full bg-vault-emerald"></span>
-          <span>${escapeHtml(alias)}</span>
+          <span class="remote-name">${escapeHtml(alias)}</span>
         </span>
       </div>`;
     $("av-grid").appendChild(tile);
@@ -835,7 +838,7 @@ const WebRTCAV = {
     state.deafened = true;
     this.stopMicLevelMeter();
 
-    if (state.screenStream) {
+    if (state.screenStream || state.remoteScreen) {
       this.syncAll();
       Object.values(state.conns).forEach((c) => this.renderRemote(c));
     } else {
