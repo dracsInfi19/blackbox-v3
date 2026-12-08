@@ -2,62 +2,77 @@
 
 ## 1. Cryptography (`CryptoVault`)
 
-- **Key derivation:** Web Crypto `PBKDF2`, hash `SHA-256`, 120,000 iterations. Salt = `Blackbox-Vault-v2::<roomId lowercased>` (deterministic, room-scoped).
-- **Cipher:** `AES-GCM`, 256-bit, non-extractable `CryptoKey`. A fresh random 96-bit IV is generated per message. Ciphertext and IV are serialized as integer arrays in JSON.
-- **Encrypted payloads:** chat, code updates, document edits, presence metadata, screen-share status, WebRTC SDP and ICE packets.
-- **Fingerprint:** 64 bits are derived with the same PBKDF2 parameters; the first 8 hex characters (32 bits) are displayed as `FP: XXXX-XXXX` for manual comparison between participants.
-- **Decryption failure:** packets that fail AES-GCM authentication are discarded; a system note is shown for chat packets (key mismatch indicator).
+- **Key derivation:** `PBKDF2-SHA256`, 310,000 iterations, 256-bit output. Salt = `Blackbox-Vault-v3::<roomId lowercased>`. The output is imported as a non-extractable `AES-GCM` key.
+- **Cipher:** `AES-256-GCM`, fresh random 96-bit IV per packet. IV and ciphertext are base64 strings.
+- **Associated data:** each packet is authenticated with `bbx3|<type>|<senderId>|<targetId>`; a ciphertext cannot be replayed as a different type, sender or target.
+- **Fingerprint:** SHA-256 over a domain label (`bbx-fingerprint::`) concatenated with the derived key bits; the first 4 bytes are shown as `XXXX-XXXX`. It is a one-way hash, domain-separated from the key.
+- **Encrypted payloads:** chat, code, documents, presence (including alias), state sync, screen-share status, WebRTC SDP and ICE.
+- **Plaintext envelope:** `id`, `senderId`, `targetId`, `type`, `ts`, ciphertext. Topic = `blackbox/v3/` + first 32 hex characters of SHA-256 of `bbx-topic::<roomId>`.
 
 ## 2. Transport (`Transport`)
 
-Packet envelope (plaintext routing fields, encrypted `payload`):
-
 ```json
-{ "id": "pkt_<ts>_<rand>", "senderId": "u_<rand>", "senderAlias": "...", "targetId": null, "type": "chat|presence|code|doc|rtc_signal|screen_signal", "payload": { "iv": [], "data": [] }, "ts": 0 }
+{ "id": "pkt_...", "senderId": "u_...", "targetId": null, "type": "presence", "payload": { "iv": "b64", "data": "b64" }, "ts": 0 }
 ```
 
-| Mode | Mechanism |
+Packet types: `presence`, `code`, `doc`, `chat`, `state_sync`, `rtc_signal`, `screen_signal`, `bye`.
+
+- **Channels:** `BroadcastChannel` (tabs in one browser) and three MQTT-over-WebSocket relays (`broker.emqx.io:8084`, `broker.hivemq.com:8884`, `test.mosquitto.org:8081`) connected in parallel. Every packet is published on all connected relays; receivers deduplicate by packet ID, so one relay outage does not interrupt sync.
+- **Chunking:** packets larger than 24,000 characters are split into `{c:1, id, i, n, d}` chunks and reassembled by `id`; incomplete sets expire after 60 s.
+- **Filtering:** own packets and packets targeted at another `senderId` are dropped; packets that fail AEAD verification are dropped, and a single notice is shown per sender (key mismatch).
+- **Leave:** a pre-encrypted `bye` packet is sent on `pagehide` and on exit; peers also expire after 35 s without presence.
+
+## 3. Presence and Synchronization
+
+- **Presence:** encrypted packet every 5 s and immediately on relay connect, tab change and media change. A first-seen peer triggers a join notice, an immediate presence reply and a targeted `state_sync`.
+- **Documents:** code and notes carry a Lamport revision `{rev, author}`. A remote version is applied only if `(rev, author)` is greater than the local one; local edits increment `rev`. Late joiners receive current content through `state_sync`.
+
+## 4. Voice, Video and Screen (`WebRTCAV`)
+
+- One `RTCPeerConnection` per peer (mesh). ICE: Google STUN plus public TURN (`openrelay.metered.ca`).
+- **Perfect negotiation:** `onnegotiationneeded` creates offers; the peer with the lexicographically smaller `userId` is polite and rolls back on collision. ICE candidates are queued until a remote description exists. `restartIce()` runs on ICE failure.
+- **Signaling:** `rtc_signal` packets (`description`, `candidate`, `hangup`) are encrypted and addressed with `targetId`. A `description` carries a `roles` map of stream ID to `av` or `screen`, so receivers route camera/microphone streams to tiles and screen streams to the Live Screen stage.
+- **Tracks:** microphone/camera and screen tracks are added and removed with `addTrack`/`removeTrack`, triggering renegotiation. Remote `<audio>` elements play sound; tiles show speaking rings from an `AnalyserNode`.
+- **Leave:** stopping local media closes connections (with a `hangup` signal) unless a screen is being shared or viewed; a participant who left ignores remote audio/video until they join again.
+
+## 5. Application Modules
+
+- **Code Studio:** JavaScript executes in an `<iframe sandbox="allow-scripts">` (opaque origin) with console messages returned by `postMessage`; HTML preview uses a sandboxed iframe; JSON is validated; Python is edit-only.
+- **Write & Read:** `marked.parse()` output is sanitized with DOMPurify before `innerHTML`; links open with `rel="noopener noreferrer"`.
+- **Feed:** images downscaled to at most 1280 px JPEG (quality 0.8); GIF/SVG up to 300 KB; video up to 700 KB. Message fields are type-checked before rendering.
+
+## 6. Entry Flow (`entry.js`)
+
+- Generates room ID (`<word>-<6 hex>`) and key (`BBX-` + 36 uppercase hex characters, 144 bits) with `crypto.getRandomValues`, fills the manual form fields and submits `#join-form`, so `app.js` remains the single entry path.
+- Invite format `<origin><path>#r=<room>&k=<key>` (URL-encoded); `<room>::<key>` codes are also accepted. The fragment is removed with `history.replaceState` after entry.
+- Display name stored in `localStorage` (`bb_display_name`). Adds links to Quick Share on the entry screen and in the workspace header.
+
+## 7. Quick Share (`share.html`, `share.js`, `quickshare.sql`)
+
+Separate, unencrypted page; shares no code or state with the encrypted workspace.
+
+- **Storage:** Supabase PostgreSQL. Tables `qs_rooms` (code, key hash, saved flag, shared text, revision, lockout fields, activity timestamp) and `qs_messages`. Row-level security is enabled with no policies, and table privileges are revoked from API roles.
+- **API:** `security definer` functions called through PostgREST RPC: `qs_create_room`, `qs_get`, `qs_set_pad`, `qs_post`, `qs_save`, `qs_delete`. An internal helper `qs_check` validates the code, expiry, lockout and key (bcrypt via pgcrypto) and is not callable by API roles. Functions return JSON `{ok, error}` instead of raising, so failed-attempt counters persist.
+- **Sync:** the client polls `qs_get` every 2 s (8 s when the tab is hidden), passing the last message ID and the known pad revision so unchanged pad text is not re-sent. Pad edits are debounced by 0.7 s and applied last-writer-wins; remote pad text is applied only when the local pad is clean and not being typed in.
+- **Lifecycle:** temporary rooms expire after 24 hours without visitors (purged on room creation and on access). Saved rooms persist until deleted.
+
+See `QUICKSHARE.md` for setup and behavior.
+
+## 8. Files and Dependencies
+
+| File | Role |
 |---|---|
-| Local | `BroadcastChannel("blackbox_room_<roomId>")` plus `localStorage` event fallback (`bb_pkt_<roomId>`) |
-| Internet | Firebase Realtime Database REST: `POST /rooms/<roomId>/packets.json`; receive by polling `GET ...?orderBy="ts"&startAt=<since>` every 1.2 s |
-| Presence | Encrypted presence packet broadcast every 5 s (alias, active tab, fingerprint, mic/camera state); peers inactive for more than 15 s are dropped from the presence list |
+| `index.html` | Encrypted workspace DOM, Tailwind config, CSS, pinned script includes |
+| `app.js` | Encrypted workspace logic |
+| `entry.js` | Entry flow and Quick Share links |
+| `share.html`, `share.js` | Quick Share page and client |
+| `quickshare.sql` | Quick Share database schema and functions |
 
-Packets with `senderId` equal to the local user, or with a `targetId` different from the local user, are ignored. `rtc_signal` packets are addressed with `targetId`.
-
-## 3. Voice and Video (`WebRTCAV`)
-
-- `RTCPeerConnection` mesh (one connection per remote peer), STUN servers `stun.l.google.com:19302` and `stun1.l.google.com:19302`. No TURN server is configured.
-- Media encrypted by WebRTC `DTLS-SRTP`. SDP offers/answers and ICE candidates are exchanged as `CryptoVault.encrypt()` packets (`rtc_signal`) over `Transport`.
-- Call setup: a peer with microphone or camera enabled sends an offer on receiving a new peer's presence packet. Simultaneous offers from both sides are not arbitrated.
-- `getUserMedia` for microphone/camera (720p ideal, echo cancellation, noise suppression); `AudioContext` analyser for level metering.
-- Mesh topology scales poorly beyond approximately 4 participants (upstream bandwidth grows linearly per peer).
-
-## 4. Application Modules
-
-- **Code Studio:** `<textarea>` editor with synchronized line-number gutter. Run: `html` renders into an `<iframe srcdoc>`; `javascript` executes via `new Function("console", code)` with a captured console; `python` performs a line count only.
-- **Write & Read:** `marked.parse()` output rendered to the preview pane; export as `.md`.
-- **Live Screen:** `getDisplayMedia` stream presented on the local stage; fullscreen via the Fullscreen API. The stream is not attached to peer connections; peers receive only an encrypted `screen_signal` (active flag and presenter alias).
-- **Feed:** attachments read with `FileReader.readAsDataURL`, limited to 4 MB, embedded in the encrypted message object.
-
-## 5. Entry Flow (`entry.js`)
-
-- Loaded after `app.js`. Generates a room ID (`<word>-<6 hex>`) and a key (`BBX-` + 36 uppercase hex characters, 144 bits) with `crypto.getRandomValues`.
-- Populates the hidden manual form fields (`#input-alias`, `#input-room`, `#input-key`) and calls `form.requestSubmit()`, so `app.js` remains the single entry path (key derivation, transport start).
-- Invite format: `<origin><path>#r=<room>&k=<key>` (URL-encoded). Pasted codes of the form `<room>::<key>` are also accepted.
-- Replaces the top-bar invite button (clone without the original listener) to copy the invite link built from `state.roomId` and `state.passphrase`.
-- Stores the display name in `localStorage` (`bb_display_name`).
-
-## 6. File Structure
-
-- `index.html`: DOM structure, Tailwind configuration, CSS, CDN includes; loads `app.js` then `entry.js` at the end of `<body>`.
-- `app.js`: `FIREBASE_CONFIG`, `RTC_CONFIG`, `state`, `CryptoVault`, `Transport`, `WebRTCAV`, UI handlers.
-- `entry.js`: entry flow (section 5).
-
-## 7. External Dependencies (loaded from CDN)
-
-| Dependency | Source |
-|---|---|
-| Tailwind CSS (play CDN) | `cdn.tailwindcss.com` |
-| Lucide icons | `unpkg.com/lucide@latest` |
-| marked | `cdn.jsdelivr.net/npm/marked/marked.min.js` |
-| Fonts (Inter, JetBrains Mono, Newsreader) | Google Fonts |
+| Dependency | Version | Source |
+|---|---|---|
+| Tailwind CSS (play CDN) | 3.4.17 | `cdn.tailwindcss.com` |
+| Lucide | 0.454.0 | `unpkg.com` |
+| marked | 12.0.2 | `cdn.jsdelivr.net` |
+| DOMPurify | 3.1.6 | `cdn.jsdelivr.net` |
+| mqtt.js | 5.10.1 | `cdn.jsdelivr.net` |
+| Fonts | Inter, JetBrains Mono, Newsreader | Google Fonts |

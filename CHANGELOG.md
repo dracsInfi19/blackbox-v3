@@ -1,29 +1,28 @@
 # Changelog
 
+## [3.3.0] - Quick Share
+- Added `share.html` / `share.js`: unencrypted shared text/code pad and message list addressed by a 6-digit room code, with Copy, Download and join-by-link.
+- Saved rooms: **Save permanently** sets a key; room, shared text and messages persist until deleted; wrong-key lockout (8 attempts, 10 minutes). Temporary rooms expire after 24 hours without visitors.
+- Added `quickshare.sql` (Supabase schema, row-level security, RPC functions) and `QUICKSHARE.md` (setup, behavior, security notes).
+- Entry screen and workspace header link to Quick Share.
+
+## [3.2.0] - Working cross-device collaboration
+- **Transport:** replaced the unconfigured Firebase path with zero-setup MQTT-over-WebSocket relays (3 in parallel, deduplicated, chunked) plus `BroadcastChannel`. Relay status pill added.
+- **Presence:** join/leave notices, members panel with live tab and mic/camera/screen state, inactivity timeout, explicit leave packet.
+- **Sync:** late-joiner `state_sync`; Lamport-revision ordering for code and notes.
+- **Voice/video:** WebRTC perfect negotiation, ICE restart, queued candidates, public TURN fallback, remote audio, speaking indicators, per-peer tiles, offers accepted from peers whose presence has not yet arrived.
+- **Screen share:** screen tracks are now sent to peers and displayed on their Live Screen stage.
+- **Security:** AEAD associated data, encrypted alias, hashed topic, fingerprint decoupled from key bits, PBKDF2 310,000 iterations, sandboxed JS runner and HTML preview, DOMPurify, pinned CDN versions.
+- **UI:** mobile chat drawer with unread badge, Enter to send, image downscaling, media limits.
+
 ## [3.1.0] - Simplified entry
-- Entry screen reduced to one optional field (name) and one primary action (**Create private room**); room ID and key are generated automatically.
-- Invite-link join: `#r=<room>&k=<key>` auto-detected on load; paste-link field for manual join; fragment removed from the address bar after entry.
-- Top-bar **Invite** button copies the invite link (replaces the Room ID + plain-text key copy).
-- Manual Room ID / passphrase form moved under *Advanced*.
-- Display name remembered in `localStorage`.
-- Added developer credit with link to https://github.com/dracsInfi19 on the entry screen and in the feed drawer.
-- Added `entry.js`.
+- One-click room creation, invite-link join, Invite button, Advanced manual form, developer credit, `entry.js`.
 
 ## [3.0.0] - Repository baseline
-- New repository `blackbox-v3`; application code carried over from v2.0 with no functional change.
-- Split the single `index.html` into `index.html` (markup, styles) and `app.js` (logic).
-- Added `SECURITY.md` (static review, findings S-01 to S-13, remediation priority).
-- Added `DEPLOYMENT.md` (Vercel and Firebase configuration).
-- Added `vercel.json` (static hosting, `Permissions-Policy` and hardening headers).
-- Rewrote `README.md` and `ARCHITECTURE.md` to match implemented behavior (fingerprint width, packet types, dependency list, mesh topology, no TURN, screen share is local-only).
+- New repository `blackbox-v3` from v2.0; split into `index.html` and `app.js`; added `SECURITY.md`, `DEPLOYMENT.md`, `vercel.json`.
 
 ## [2.0.0] - BLACKBOX Release
-- Rebranded to BLACKBOX with a dark glassmorphic UI.
-- Added WebRTC voice and video (`DTLS-SRTP`) with encrypted signaling, level meters, speaking indicators, top-bar mic/camera toggles and a floating call bar.
-- Updated `Sim Peer` to demonstrate voice/video presence, screen streaming and encrypted media attachments.
+- Rebranded UI; WebRTC voice and video with encrypted signaling; Sim Peer.
 
 ## [1.0.0] - Initial Encrypted Workspace
-- Client-side `PBKDF2` + `AES-256-GCM` key derivation and fingerprint verification.
-- Code Studio with JavaScript/HTML execution.
-- Write & Read Markdown editor with `.md` export.
-- Live Screen capture (`getDisplayMedia`) and encrypted chat/image/video feed.
+- `PBKDF2` + `AES-256-GCM`, Code Studio, Write & Read, screen capture, encrypted chat and media feed.
