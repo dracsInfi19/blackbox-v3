@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLACKBOX Quick Share</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: { 950: '#050507', 900: '#0B0C10', 850: '#101218', 800: '#161922', 700: '#222634' },
+            vault: { emerald: '#10B981', amber: '#F59E0B', indigo: '#6366F1', cyan: '#06B6D4', crimson: '#EF4444' }
+          },
+          fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { background-color: #050507; color: #F4F4F5; font-family: 'Inter', sans-serif; }
+    .blackbox-bg {
+      background-image:
+        radial-gradient(circle at 18% 15%, rgba(99, 102, 241, 0.14), transparent 36%),
+        radial-gradient(circle at 84% 82%, rgba(16, 185, 129, 0.11), transparent 38%),
+        radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 26px 26px;
+    }
+    .glass-panel {
+      background: rgba(11, 12, 16, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+    }
+    .glow-btn {
+      background: linear-gradient(135deg, #6366F1 0%, #4F46E5 55%, #0EA5E9 100%);
+      box-shadow: 0 8px 25px -5px rgba(99, 102, 241, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    .glow-btn:hover { filter: brightness(1.08); }
+    .glow-btn:disabled, button:disabled { opacity: 0.6; cursor: wait; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #222634; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen blackbox-bg flex flex-col">
+
+  <header class="px-4 py-3 flex items-center justify-between border-b border-white/[0.07] bg-obsidian-900/80">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500/20 to-emerald-500/20 border border-white/15 flex items-center justify-center text-vault-emerald font-bold text-xs">QS</div>
+      <div>
+        <div class="text-sm font-bold tracking-wider uppercase">BLACKBOX // Quick Share</div>
+        <div class="text-[11px] font-mono text-zinc-500">Plain text and code transfer with a 6-digit room</div>
+      </div>
+    </div>
+    <a href="index.html" class="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-mono text-zinc-300 transition">Encrypted workspace</a>
+  </header>
+
+  <main class="flex-1 w-full max-w-5xl mx-auto p-4">
+
+    <!-- SETUP (shown only until Supabase is configured in share.js) -->
+    <section id="view-setup" class="hidden max-w-xl mx-auto mt-8 glass-panel rounded-2xl p-6 space-y-3">
+      <h2 class="text-sm font-semibold text-white">Storage is not configured</h2>
+      <p class="text-xs text-zinc-400 leading-relaxed">Quick Share stores rooms in a Supabase database. Complete the one-time setup in <span class="font-mono text-zinc-200">QUICKSHARE.md</span>: run <span class="font-mono text-zinc-200">quickshare.sql</span> in the Supabase SQL editor, then set <span class="font-mono text-zinc-200">QS_CONFIG.supabaseUrl</span> and <span class="font-mono text-zinc-200">QS_CONFIG.anonKey</span> at the top of <span class="font-mono text-zinc-200">share.js</span>.</p>
+    </section>
+
+    <!-- HOME -->
+    <section id="view-home" class="hidden max-w-xl mx-auto mt-6 glass-panel rounded-2xl p-6 space-y-4">
+      <div class="rounded-xl bg-vault-amber/10 border border-vault-amber/30 p-3 text-[11px] leading-relaxed text-amber-200">
+        Not encrypted. Anyone who has a room code can read and write the room unless it is saved with a key. Do not share passwords, tokens or private keys here.
+      </div>
+
+      <div>
+        <label for="name-input" class="block text-xs font-medium text-zinc-300 mb-1.5">Your name</label>
+        <input id="name-input" type="text" maxlength="24" autocomplete="nickname" placeholder="Optional, e.g., Alex"
+          class="w-full bg-obsidian-950/90 border border-white/10 focus:border-vault-indigo rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none transition" />
+      </div>
+
+      <button id="btn-create" type="button" class="w-full glow-btn text-white font-semibold text-sm py-3 rounded-xl transition">Create a new room</button>
+
+      <div class="flex items-center gap-3 text-[11px] text-zinc-500 font-mono">
+        <span class="h-px flex-1 bg-white/10"></span><span>or join with a 6-digit code</span><span class="h-px flex-1 bg-white/10"></span>
+      </div>
+
+      <div class="flex gap-2">
+        <input id="code-input" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="123456"
+          class="flex-1 min-w-0 bg-obsidian-950/90 border border-white/10 focus:border-vault-emerald rounded-xl px-3.5 py-2.5 text-lg tracking-[0.35em] font-mono text-white placeholder-zinc-700 outline-none transition text-center" />
+        <button id="btn-join" type="button" class="px-5 rounded-xl bg-vault-emerald/15 hover:bg-vault-emerald/25 border border-vault-emerald/40 text-vault-emerald text-sm font-semibold transition">Join</button>
+      </div>
+
+      <div id="join-key-wrap" class="hidden">
+        <label for="join-key" class="block text-xs font-medium text-zinc-300 mb-1.5">Room key</label>
+        <input id="join-key" type="password" autocomplete="off" placeholder="Key set when the room was saved"
+          class="w-full bg-obsidian-950/90 border border-white/10 focus:border-vault-emerald rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-zinc-600 outline-none transition" />
+      </div>
+
+      <p id="home-error" class="hidden text-xs text-vault-crimson"></p>
+
+      <div id="recent-wrap" class="hidden space-y-2">
+        <div class="text-[11px] font-mono text-zinc-500">Recent rooms on this device</div>
+        <div id="recent-list" class="flex flex-wrap gap-2"></div>
+      </div>
+    </section>
+
+    <!-- ROOM -->
+    <section id="view-room" class="hidden space-y-4">
+      <div class="glass-panel rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div>
+              <div class="text-[11px] font-mono text-zinc-500">ROOM CODE</div>
+              <div id="room-code" class="text-3xl font-mono font-bold tracking-widest text-white">000 000</div>
+            </div>
+            <span id="room-badge" class="px-2.5 py-1 rounded-full text-[10px] font-mono"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-copy-code" type="button" class="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs text-zinc-200 transition">Copy code</button>
+            <button id="btn-copy-link" type="button" class="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs text-zinc-200 transition">Copy link</button>
+            <button id="btn-save-room" type="button" class="px-3 py-1.5 rounded-lg bg-vault-emerald/15 hover:bg-vault-emerald/25 border border-vault-emerald/40 text-xs font-medium text-vault-emerald transition">Save permanently</button>
+            <button id="btn-delete-room" type="button" class="px-3 py-1.5 rounded-lg bg-vault-crimson/10 hover:bg-vault-crimson/20 border border-vault-crimson/30 text-xs text-vault-crimson transition">Delete room</button>
+            <button id="btn-leave" type="button" class="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs text-zinc-200 transition">Leave</button>
+          </div>
+        </div>
+
+        <div id="save-form" class="hidden rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-2">
+          <div class="text-xs text-zinc-300">Choose a key (4 to 64 characters). After saving, the room never expires and the code plus this key are required to open it.</div>
+          <div class="flex gap-2">
+            <input id="save-key" type="password" autocomplete="new-password" maxlength="64" placeholder="Room key"
+              class="flex-1 min-w-0 bg-obsidian-950/90 border border-white/10 focus:border-vault-emerald rounded-xl px-3.5 py-2 text-sm font-mono text-white placeholder-zinc-600 outline-none transition" />
+            <button id="btn-confirm-save" type="button" class="px-4 rounded-xl glow-btn text-white text-xs font-semibold transition">Save</button>
+            <button id="btn-cancel-save" type="button" class="px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs text-zinc-300 transition">Cancel</button>
+          </div>
+          <p id="save-error" class="hidden text-xs text-vault-crimson"></p>
+        </div>
+
+        <div id="temp-warning" class="text-[11px] leading-relaxed text-amber-200/90">
+          Temporary room: deleted after 24 hours without visitors. Anyone with the code can open it. Not encrypted.
+        </div>
+        <div id="saved-note" class="hidden text-[11px] leading-relaxed text-emerald-200/90">
+          Saved room: kept until deleted. Messages and shared text are stored in plain text on the storage server and protected only by the room key.
+        </div>
+        <div id="room-status" class="text-[11px] font-mono text-zinc-400">Synced</div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Shared pad -->
+        <div class="glass-panel rounded-2xl p-4 flex flex-col lg:h-[68vh]">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="text-xs font-semibold text-zinc-100">Shared text / code</div>
+            <div class="flex gap-2">
+              <button id="btn-copy-pad" type="button" class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-zinc-200 transition">Copy all</button>
+              <button id="btn-download-pad" type="button" class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-zinc-200 transition">Download</button>
+              <button id="btn-clear-pad" type="button" class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-zinc-200 transition">Clear</button>
+            </div>
+          </div>
+          <textarea id="pad" spellcheck="false" placeholder="Paste or type code or text here. Everyone in the room sees it."
+            class="flex-1 min-h-[42vh] w-full bg-obsidian-950 border border-white/10 focus:border-vault-indigo rounded-xl p-3 font-mono text-xs leading-relaxed text-zinc-100 outline-none resize-none"></textarea>
+          <div id="pad-meta" class="mt-2 text-[11px] font-mono text-zinc-500">0 characters</div>
+        </div>
+
+        <!-- Messages -->
+        <div class="glass-panel rounded-2xl p-4 flex flex-col lg:h-[68vh]">
+          <div class="text-xs font-semibold text-zinc-100 mb-2">Messages</div>
+          <div class="relative flex-1 min-h-[200px] max-h-[45vh] lg:max-h-none overflow-y-auto rounded-xl bg-obsidian-950/60 border border-white/[0.06] p-2">
+            <div id="messages" class="space-y-2"></div>
+            <div id="messages-empty" class="absolute inset-0 flex items-center justify-center text-[11px] font-mono text-zinc-600 pointer-events-none">No messages yet</div>
+          </div>
+          <div class="mt-3 flex gap-2 items-end">
+            <textarea id="msg-input" rows="2" spellcheck="false" placeholder="Write a message. Enter to send, Shift+Enter for a new line."
+              class="flex-1 min-w-0 bg-obsidian-950 border border-white/10 focus:border-vault-indigo rounded-xl px-3 py-2 text-xs font-mono text-zinc-100 outline-none resize-none"></textarea>
+            <button id="btn-send" type="button" class="px-4 py-2.5 rounded-xl glow-btn text-white text-xs font-semibold transition">Send</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="px-4 py-3 border-t border-white/[0.07] bg-obsidian-900/80 flex items-center justify-between text-[11px] font-mono text-zinc-500">
+    <span>Developed by</span>
+    <a href="https://github.com/dracsInfi19" target="_blank" rel="noopener noreferrer" title="Open developer GitHub profile" class="flex items-center gap-1.5 text-zinc-300 hover:text-white transition">
+      <svg viewBox="0 0 16 16" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>dracsInfi19</span>
+    </a>
+  </footer>
+
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full glass-panel border-vault-emerald/40 text-xs text-white max-w-[90vw]">
+    <span id="toast-msg">Copied</span>
+  </div>
+
+  <script src="share.js"></script>
+</body>
+</html>
