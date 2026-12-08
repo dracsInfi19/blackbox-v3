@@ -10,6 +10,7 @@
  * "Advanced" and is the single submit path into app.js.
  * The URL fragment is never sent to the server; it is removed from the
  * address bar after the room is entered.
+ * Also adds links to the unencrypted Quick Share page (share.html).
  */
 (function () {
   "use strict";
@@ -158,4 +159,22 @@
       () => showToast("Copy failed: clipboard unavailable in this context")
     );
   });
+
+  /* ---- Quick Share links (unencrypted 6-digit rooms, separate page) ---- */
+  const advancedToggle = $("btn-toggle-advanced");
+  const gatewayLink = document.createElement("a");
+  gatewayLink.href = "share.html";
+  gatewayLink.className = "block text-center text-xs font-mono text-cyan-300 hover:text-cyan-200 transition border border-cyan-400/30 bg-cyan-400/10 rounded-xl py-2.5 px-3";
+  gatewayLink.textContent = "Quick Share: send text or code with a 6-digit room (not encrypted)";
+  advancedToggle.parentNode.insertBefore(gatewayLink, advancedToggle);
+
+  const lockBtn = $("btn-lock-vault");
+  const headerLink = document.createElement("a");
+  headerLink.href = "share.html";
+  headerLink.target = "_blank";
+  headerLink.rel = "noopener noreferrer";
+  headerLink.title = "Open Quick Share (unencrypted 6-digit rooms) in a new tab";
+  headerLink.className = "hidden md:inline-flex items-center px-2.5 py-1.5 rounded-lg bg-cyan-400/10 hover:bg-cyan-400/20 border border-cyan-400/30 text-[11px] font-mono text-cyan-300 transition";
+  headerLink.textContent = "Quick Share";
+  lockBtn.parentNode.insertBefore(headerLink, lockBtn);
 })();
